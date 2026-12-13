@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { FileDropzone } from "@/components/shared/file-dropzone";
 import { PdfThumbnail } from "@/components/shared/pdf-thumbnail";
 import { ProcessingState } from "@/components/shared/processing-state";
-import { ResultState } from "@/components/shared/result-state";
+import { ResultState, type ResultNotice } from "@/components/shared/result-state";
+import {
+  TargetSizeInput,
+  type TargetSizePreset,
+} from "@/components/shared/target-size-input";
 import { ToolWorkspace } from "@/components/shared/tool-workspace";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -21,10 +25,15 @@ import {
 } from "@/lib/file-utils";
 import {
   type CompressPdfResult,
-  type CompressionLevel,
+  type CompressionMode,
   compressPdfFiles,
 } from "@/lib/pdf/compress";
 import { disposePdfDocument, loadPdfJsDocument } from "@/lib/pdf/pdfjs-worker";
+import {
+  type TargetSizeUnit,
+  isCompressionAbortedError,
+  parseTargetSizeInput,
+} from "@/lib/pdf/target-size";
 import { getToolBySlug } from "@/lib/tools-config";
 
 interface CompressQueueItem {
@@ -34,13 +43,23 @@ interface CompressQueueItem {
   pageCount: number;
 }
 
+const PDF_TARGET_PRESETS: TargetSizePreset[] = [
+  { label: "200 KB", value: "200", unit: "KB" },
+  { label: "500 KB", value: "500", unit: "KB" },
+  { label: "1 MB", value: "1", unit: "MB" },
+  { label: "2 MB", value: "2", unit: "MB" },
+];
+
 export function CompressPdfTool() {
   const tool = getToolBySlug("kompres-pdf");
   const addMoreInputRef = React.useRef<HTMLInputElement>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
 
   const [items, setItems] = React.useState<CompressQueueItem[]>([]);
-  const [level, setLevel] = React.useState<CompressionLevel>("recommended");
+  const [mode, setMode] = React.useState<CompressionMode>("recommended");
+  const [targetValue, setTargetValue] = React.useState("500");
+  const [targetUnit, setTargetUnit] = React.useState<TargetSizeUnit>("KB");
+
   const [stage, setStage] = React.useState<
     "upload" | "workspace" | "processing" | "result"
   >("upload");
@@ -119,8 +138,16 @@ export function CompressPdfTool() {
     setStage("upload");
   };
 
+  const targetValidation = parseTargetSizeInput(targetValue, targetUnit);
+
   const handleCompress = async () => {
     if (items.length === 0) return;
+
+    if (mode === "target" && (!targetValidation.valid || !targetValidation.targetBytes)) {
+      toast.error(targetValidation.error ?? "Target ukuran tidak valid.");
+      return;
+    }
+
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -131,7 +158,11 @@ export function CompressPdfTool() {
     try {
       const result = await compressPdfFiles(
         items.map((item) => item.file),
-        level,
+        {
+          mode,
+          targetBytes:
+            mode === "target" ? (targetValidation.targetBytes ?? undefined) : undefined,
+        },
         (pct, status) => {
           setProgress(pct);
           setStatusText(status);
@@ -141,7 +172,9 @@ export function CompressPdfTool() {
       setResultData(result);
       setStage("result");
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (controller.signal.aborted || isCompressionAbortedError(error)) {
+        toast.info("Kompresi dibatalkan.");
+      } else {
         toast.error(getReadablePdfError(error));
       }
       setStage("workspace");
@@ -170,7 +203,6 @@ export function CompressPdfTool() {
         progress={progress}
         onCancel={() => {
           abortControllerRef.current?.abort();
-          setStage("workspace");
         }}
       />
     );
@@ -186,11 +218,29 @@ export function CompressPdfTool() {
           )
         : 0;
 
+    const notices: ResultNotice[] = [];
+    if (resultData.anyTargetMissed) {
+      notices.push({
+        tone: "warning",
+        text:
+          items.length > 1
+            ? "Sebagian file belum mencapai target ukuran meski telah dikompres maksimal. Hasil terkecil tetap disediakan."
+            : `Target ukuran ${resultData.targetBytes ? formatBytes(resultData.targetBytes) : ""} belum tercapai meski telah dikompres maksimal. Hasil terkecil tetap disediakan.`,
+      });
+    }
+    if (resultData.anyRasterized) {
+      notices.push({
+        tone: "info",
+        text: "Halaman pada hasil PDF dirasterisasi menjadi gambar untuk mengejar pengurangan ukuran, sehingga teks di dalamnya tidak bisa diseleksi lagi.",
+      });
+    }
+
     return (
       <ResultState
         filename={resultData.filename}
         fileSizeBytes={resultData.blob.size}
         summaryText={`Total ukuran: ${formatBytes(resultData.totalBeforeBytes)} → ${formatBytes(resultData.totalAfterBytes)} (${savedTotal >= 0 ? `Hemat ${savedTotal}%` : `+${Math.abs(savedTotal)}%`})`}
+        notices={notices}
         metrics={resultData.metrics}
         onDownload={() =>
           triggerBlobDownload(resultData.blob, resultData.filename)
@@ -201,6 +251,7 @@ export function CompressPdfTool() {
   }
 
   const totalSize = getTotalBytes(items.map((item) => item.file));
+  const isTargetInvalid = mode === "target" && !targetValidation.valid;
 
   return (
     <ToolWorkspace
@@ -258,12 +309,12 @@ export function CompressPdfTool() {
           </span>
         </>
       }
-      sidebarTitle="Tingkat Kompresi"
+      sidebarTitle="Mode Kompresi"
       sidebarContent={
         <div className="space-y-4">
           <RadioGroup
-            value={level}
-            onValueChange={(val) => setLevel(String(val) as CompressionLevel)}
+            value={mode}
+            onValueChange={(val) => setMode(String(val) as CompressionMode)}
           >
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background p-3 hover:border-primary/50">
               <RadioGroupItem value="light" className="mt-0.5" />
@@ -300,12 +351,39 @@ export function CompressPdfTool() {
                 </span>
               </div>
             </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background p-3 hover:border-primary/50">
+              <RadioGroupItem value="target" className="mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-foreground">
+                  Target Ukuran
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  Atur batas maksimal ukuran KB/MB per file.
+                </span>
+              </div>
+            </label>
           </RadioGroup>
 
-          {level !== "light" ? (
+          {mode === "target" ? (
+            <TargetSizeInput
+              label="Maksimal per File"
+              value={targetValue}
+              unit={targetUnit}
+              presets={PDF_TARGET_PRESETS}
+              helperText="1 KB = 1024 byte. Dicoba tanpa rasterisasi dulu, lalu bertahap DPI 150→72 agar teks tetap sejelas mungkin."
+              onChange={(nextVal, nextUnit) => {
+                setTargetValue(nextVal);
+                setTargetUnit(nextUnit);
+              }}
+            />
+          ) : null}
+
+          {mode === "recommended" || mode === "extreme" ? (
             <p className="rounded-lg border border-border bg-background p-3 text-xs leading-relaxed text-muted-foreground">
               Catatan: Mode Rekomendasi dan Ekstrem merasterisasi halaman
-              menjadi gambar JPEG terkompresi agar ukuran file turun drastis.
+              menjadi gambar JPEG terkompresi sehingga teks tidak bisa diseleksi
+              lagi.
             </p>
           ) : null}
         </div>
@@ -315,7 +393,7 @@ export function CompressPdfTool() {
           type="button"
           size="lg"
           className="w-full"
-          disabled={items.length === 0}
+          disabled={items.length === 0 || isTargetInvalid}
           onClick={() => void handleCompress()}
         >
           Kompres PDF

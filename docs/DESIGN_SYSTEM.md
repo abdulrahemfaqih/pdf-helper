@@ -65,30 +65,36 @@ Menggunakan format **OKLCH** sesuai standar Tailwind CSS v4 dan `shadcn/ui` terb
 
 ### 5.1 Navbar Global (Tinggi tetap `56px` / `h-14`)
 Sticky di atas, latar putih solid dengan `border-b border-border`.
-- **Kiri**: Logo teks **PDFAlat** dengan ikon kotak/dokumen minimal (`font-semibold tracking-tight`). Saat berada di halaman fitur (`/gabungkan-pdf`, dll.), dapat menampilkan breadcrumb ringkas `/ Nama Alat` di samping logo.
-- **Tengah/Kanan**: Dropdown menu **"Semua Alat"** (akses cepat pindah ke 9 alat lain tanpa kembali ke beranda).
+- **Kiri**: Logo teks **PDFAlat** dengan ikon kotak/dokumen minimal (`font-semibold tracking-tight`). Saat berada di halaman fitur (`/gabungkan-pdf`, `/potong-foto`, dll.), dapat menampilkan breadcrumb ringkas `/ Nama Alat` di samping logo.
+- **Tengah / Kanan**: Navigasi segmen ringkas **`PDF | Foto`** (mengarah ke section `#alat-pdf` dan `#alat-foto` di beranda, dengan penanda kategori aktif saat berada di salah satu halaman alat) serta dropdown menu **"Semua Alat"** (terkelompok menjadi *Alat PDF* dan *Alat Foto* untuk pindah cepat ke 14 alat lain tanpa kembali ke beranda) dan tombol opsional Install PWA.
 - **Tidak ada** tombol Login, Daftar, atau Harga.
 
 ### 5.2 Layout Halaman Utama (`/`)
-Kompak dan langsung menampilkan 10 alat di layar pertama (*above the fold*).
+Kompak dan langsung menampilkan daftar alat di layar pertama (*above the fold*), dengan section **Alat PDF** (10 kartu) dan **Alat Foto** (5 kartu) yang terpisah jelas.
 
 ```text
 +-----------------------------------------------------------------------+
-| [Logo] PDFAlat                                        [Semua Alat v]  |
+| [Logo] PDFAlat              [ PDF | Foto ]            [Semua Alat v]  |
 +-----------------------------------------------------------------------+
 |                                                                       |
-|  Alat PDF cepat tanpa login.                                          |
+|  Alat PDF & Foto cepat tanpa login.                                   |
 |  Semua proses berjalan aman langsung di browser Anda.                 |
 |                                                                       |
+|  Alat PDF                                                             |
 |  +------------------+  +------------------+  +------------------+     |
 |  | [Icon]           |  | [Icon]           |  | [Icon]           |     |
 |  | Gabungkan PDF    |  | Pisahkan PDF     |  | Kompres PDF      |     |
 |  | Satukan beberapa |  | Ekstrak halaman  |  | Perkecil ukuran  |     |
 |  | file PDF jadi 1. |  | tertentu.        |  | file PDF Anda.   |     |
 |  +------------------+  +------------------+  +------------------+     |
+|  [ ... Total 10 Kartu Alat PDF ]                                      |
 |                                                                       |
-|  [ ... Grid responsif: 1 kolom mobile, 2 kolom tablet, 4/5 desktop ]  |
-|  [ Total 10 Kartu Alat dengan jarak seragam gap-4 ]                   |
+|  Alat Foto                                                            |
+|  +------------------+  +------------------+  +------------------+     |
+|  | [Icon]           |  | [Icon]           |  | [Icon]           |     |
+|  | Kompres Foto     |  | Ubah Ukuran      |  | Potong Foto      |     |
+|  +------------------+  +------------------+  +------------------+     |
+|  [ ... Total 5 Kartu Alat Foto ]                                      |
 |                                                                       |
 +-----------------------------------------------------------------------+
 |  Pemrosesan lokal di browser. Tidak ada file yang disimpan di server. |
@@ -107,12 +113,13 @@ Setiap rute fitur mengikuti 4 state UX yang seragam (selaras dengan PRD):
 #### State A: Belum Ada File (Empty / Upload State)
 - Header ringkas di atas: Judul alat + 1 kalimat deskripsi (tampilkan hanya di State A agar ruang kanvas pada State B maksimal).
 - **Dropzone Utama**: Area besar di tengah (`max-w-2xl mx-auto`), border putus-putus `border-2 border-dashed border-border`, latar `--muted`, sudut `rounded-xl`, tinggi minimal `280px`.
-- Isi Dropzone: Ikon upload (`lucide-react`), teks **"Tarik dan jatuhkan file di sini"**, tombol solid biru **"Pilih File"**, dan keterangan format yang diterima (`PDF` / `DOCX` / `JPG, PNG, WEBP`).
+- Isi Dropzone: Ikon upload (`lucide-react`), teks **"Tarik dan jatuhkan file di sini"**, tombol solid biru **"Pilih File"**, dan keterangan format yang diterima (`PDF` / `DOCX` / `JPG, PNG, WEBP` / `HEIC, HEIF`).
 - Saat file di-drag ke atas dropzone: Border menjadi biru solid (`border-primary`) dan latar berubah ke `--accent-blue`.
 
 #### State B: Workspace Aktif (Split Layout)
 Desktop menggunakan layout 2 kolom: **Area Preview/Kanvas (kiri, fleksibel)** + **Panel Pengaturan & Aksi (kanan, lebar tetap `320px`)**. Mobile menumpuk vertikal dengan tombol CTA *sticky* di bawah.
-- Toolbar atas kanvas menyesuaikan jenis alat: alat multi-file (`Gabungkan PDF`, `Foto ke PDF`, `Atur PDF`, `Kompres PDF`, `Word ke PDF`) menampilkan `[+ Tambah File]` + `[Reset]`, sedangkan alat file tunggal (`Pisahkan PDF`, `Putar PDF`, `Edit PDF`, `PDF ke Word`, `PDF ke Foto`) menampilkan `[Ganti File]` + `[Reset]`.
+- Toolbar atas kanvas menyesuaikan jenis alat: alat multi-file (`Gabungkan PDF`, `Foto ke PDF`, `Atur PDF`, `Kompres PDF`, `Word ke PDF`, `Kompres Foto`, `Ubah Ukuran Foto`, `Konversi Format`, `HEIC ke JPG`) menampilkan `[+ Tambah File]` + `[Reset]`, sedangkan alat file tunggal (`Pisahkan PDF`, `Putar PDF`, `Edit PDF`, `PDF ke Word`, `PDF ke Foto`, `Potong Foto`) menampilkan `[Ganti File]` + `[Reset]`.
+- Khusus **Potong Foto (`/potong-foto`)**: Alur dimulai dengan memilih ukuran hasil (atau langsung melanjutkannya ke editor `react-easy-crop`), ukuran tetap dapat diganti kapan saja di panel kanan, area di luar bingkai digelapkan, garis *rule of thirds* muncul saat foto digeser, dan peringatan non-blokir ditampilkan dengan aksen netral/hangat bila terjadi *upscaling* atau target ukuran tidak tercapai.
 
 ```text
 +-----------------------------------------------------------------------+
@@ -146,7 +153,7 @@ Desktop menggunakan layout 2 kolom: **Area Preview/Kanvas (kiri, fleksibel)** + 
   - Ikon centang biru/hitam dalam lingkaran tipis.
   - Pesan jelas: **"File siap diunduh"** + nama file & ukuran akhir (serta daftar ringkasan metrik per file/total `Awal -> Akhir (Hemat XX%)` untuk `Kompres PDF` maupun hasil multi-file dalam `.zip`).
   - Tombol CTA utama biru: **"Unduh File"** (atau **"Unduh ZIP"** jika output > 1 file).
-  - Tombol sekunder outline: **"Proses File Lain"** (mereset state dan membersihkan Object URL dengan bersih).
+  - Tombol sekunder outline: **"Proses File Lain"** (atau khusus **Potong Foto**: **"Edit Lagi"** dengan pengaturan tetap + **"Foto Baru"** yang mereset state dan membersihkan Object URL / `ImageBitmap`).
 
 ---
 

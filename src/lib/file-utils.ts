@@ -5,10 +5,22 @@ const EXTENSION_MIME_MAP: Record<string, string[]> = {
   ".docx": [
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
-  ".jpg": ["image/jpeg"],
-  ".jpeg": ["image/jpeg"],
+  ".jpg": ["image/jpeg", "image/jpg", "image/pjpeg"],
+  ".jpeg": ["image/jpeg", "image/jpg", "image/pjpeg"],
   ".png": ["image/png"],
   ".webp": ["image/webp"],
+  ".heic": [
+    "image/heic",
+    "image/heic-sequence",
+    "image/heif",
+    "image/heif-sequence",
+  ],
+  ".heif": [
+    "image/heif",
+    "image/heif-sequence",
+    "image/heic",
+    "image/heic-sequence",
+  ],
 };
 
 /** Formats byte counts into readable SI/binary-friendly strings. */
@@ -48,11 +60,13 @@ export function validateSelectedFiles(
   for (const file of files) {
     const lowerName = file.name.toLowerCase();
     const hasValidExt = normalizedExts.some((ext) => lowerName.endsWith(ext));
-    // Some browsers leave file.type empty for certain extensions; verify when present.
+    const lowerType = file.type.toLowerCase();
+    // Some browsers/OS report empty MIME or application/octet-stream (especially for HEIC/HEIF).
     const hasValidMime =
-      !file.type ||
+      !lowerType ||
+      lowerType === "application/octet-stream" ||
       allowedMimes.size === 0 ||
-      allowedMimes.has(file.type.toLowerCase());
+      allowedMimes.has(lowerType);
 
     if (hasValidExt && hasValidMime && file.size > 0) {
       valid.push(file);
@@ -114,4 +128,28 @@ export function revokeObjectUrls(urls: Array<string | null | undefined>): void {
 export function stripFileExtension(filename: string): string {
   const lastDot = filename.lastIndexOf(".");
   return lastDot > 0 ? filename.slice(0, lastDot) : filename;
+}
+
+/** Deduplicates output filenames inside a ZIP archive cleanly (e.g. foto.jpg -> foto-2.jpg). */
+export function makeUniqueFilename(
+  usedNames: Set<string>,
+  desiredName: string
+): string {
+  const normalized = desiredName.toLowerCase();
+  if (!usedNames.has(normalized)) {
+    usedNames.add(normalized);
+    return desiredName;
+  }
+
+  const lastDot = desiredName.lastIndexOf(".");
+  const base = lastDot > 0 ? desiredName.slice(0, lastDot) : desiredName;
+  const ext = lastDot > 0 ? desiredName.slice(lastDot) : "";
+
+  let counter = 2;
+  while (usedNames.has(`${base}-${counter}${ext}`.toLowerCase())) {
+    counter += 1;
+  }
+  const unique = `${base}-${counter}${ext}`;
+  usedNames.add(unique.toLowerCase());
+  return unique;
 }

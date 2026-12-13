@@ -123,6 +123,61 @@ const TOOL_SEO_DETAILS: Record<ToolSlug, ToolSeoDetail> = {
       "organize pdf online",
     ],
   },
+  "kompres-foto": {
+    seoTitle: "Kompres Foto Online Gratis — Target KB/MB Tanpa Login",
+    seoDescription:
+      "Perkecil ukuran foto JPG, PNG, atau WebP sesuai target KB/MB atau atur kualitas langsung di browser tanpa upload ke server.",
+    keywords: [
+      "kompres foto",
+      "perkecil ukuran foto kb",
+      "kompres jpg 200 kb",
+      "kompres foto tanpa login",
+    ],
+  },
+  "ubah-ukuran-foto": {
+    seoTitle: "Ubah Ukuran Foto Online Gratis — Piksel, Persen & CM DPI",
+    seoDescription:
+      "Ubah dimensi foto dalam piksel, persentase, atau sentimeter dengan pengaturan DPI dan kunci rasio aspek langsung di browser.",
+    keywords: [
+      "ubah ukuran foto",
+      "resize foto cm",
+      "ubah resolusi foto",
+      "resize gambar online gratis",
+    ],
+  },
+  "potong-foto": {
+    seoTitle: "Potong Foto & Ubah Ukuran Presisi (px, cm, mm) Gratis",
+    seoDescription:
+      "Potong foto dengan bingkai terkunci sesuai ukuran cetak 2x3, 3x4, 4x6 cm atau ukuran piksel media sosial langsung di browser.",
+    keywords: [
+      "potong foto",
+      "crop foto 3x4",
+      "crop foto 4x6 cm",
+      "potong foto presisi gratis",
+    ],
+  },
+  "konversi-foto": {
+    seoTitle: "Konversi Format Foto Online Gratis — JPG, PNG & WebP",
+    seoDescription:
+      "Ubah format foto antara JPG, PNG, dan WebP secara batch langsung di browser dengan pengatur kualitas dan dukungan unduh ZIP.",
+    keywords: [
+      "konversi format foto",
+      "png ke jpg",
+      "webp ke jpg",
+      "jpg ke webp gratis",
+    ],
+  },
+  "heic-ke-jpg": {
+    seoTitle: "HEIC ke JPG Online Gratis — Ubah Foto iPhone di Browser",
+    seoDescription:
+      "Konversi foto HEIC dan HEIF dari iPhone menjadi JPG atau PNG langsung di browser melalui Web Worker tanpa unggah ke server.",
+    keywords: [
+      "heic ke jpg",
+      "convert heic to jpg gratis",
+      "heif ke png",
+      "ubah foto iphone ke jpg",
+    ],
+  },
 };
 
 export function buildToolMetadata(slug: ToolSlug): Metadata {
@@ -162,7 +217,7 @@ export function buildHomeJsonLd() {
         url: SITE_URL,
         inLanguage: "id-ID",
         description:
-          "Aplikasi utilitas PDF gratis tanpa login yang memproses dokumen langsung di browser.",
+          "Aplikasi utilitas PDF dan Foto gratis tanpa login yang memproses file langsung di browser.",
       },
       {
         "@type": "ItemList",

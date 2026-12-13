@@ -1,4 +1,4 @@
-const CACHE_NAME = "pdfalat-cache-v1";
+const CACHE_NAME = "pdfalat-cache-v2";
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",

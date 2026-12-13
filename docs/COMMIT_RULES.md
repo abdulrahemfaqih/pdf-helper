@@ -50,7 +50,8 @@ Scope bersifat opsional tetapi sangat dianjurkan agar area perubahan langsung te
 - `image`: fitur PDF ke Foto & Foto ke PDF (`/pdf-ke-foto`, `/foto-ke-pdf`)
 - `rotate`: fitur Putar PDF (`/putar-pdf`)
 - `organize`: fitur Atur PDF (`/atur-pdf`)
-- `config`: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `globals.css`
+- `photo`: fitur Alat Foto (`/kompres-foto`, `/ubah-ukuran-foto`, `/potong-foto`, `/konversi-foto`, `/heic-ke-jpg`)
+- `config`: `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `globals.css`, `vitest.config.mts`
 
 ---
 

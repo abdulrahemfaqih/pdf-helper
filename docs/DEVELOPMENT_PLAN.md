@@ -13,7 +13,7 @@ src/
 ├── app/
 │   ├── layout.tsx                 # Root layout, Font Inter & Geist Mono, Toaster (sonner)
 │   ├── globals.css                # Tailwind v4 @import "tailwindcss", @theme OKLCH tokens
-│   ├── page.tsx                   # Homepage (Grid 10 Alat)
+│   ├── page.tsx                   # Homepage (Section Alat PDF & Section Alat Foto)
 │   ├── gabungkan-pdf/page.tsx
 │   ├── pisahkan-pdf/page.tsx
 │   ├── kompres-pdf/page.tsx
@@ -23,19 +23,25 @@ src/
 │   ├── pdf-ke-foto/page.tsx
 │   ├── foto-ke-pdf/page.tsx
 │   ├── putar-pdf/page.tsx
-│   └── atur-pdf/page.tsx
+│   ├── atur-pdf/page.tsx
+│   ├── kompres-foto/page.tsx
+│   ├── ubah-ukuran-foto/page.tsx
+│   ├── potong-foto/page.tsx
+│   ├── konversi-foto/page.tsx
+│   └── heic-ke-jpg/page.tsx
 ├── components/
 │   ├── ui/                        # Komponen shadcn/ui
 │   ├── layout/
-│   │   ├── navbar.tsx             # Header global + dropdown Semua Alat
+│   │   ├── navbar.tsx             # Header global + navigasi PDF | Foto + dropdown Semua Alat
 │   │   └── footer.tsx             # Footer minimal 1 baris
 │   ├── shared/
 │   │   ├── file-dropzone.tsx      # Komponen drag & drop reusable
 │   │   ├── tool-workspace.tsx     # Kerangka split layout (Canvas + Sidebar)
 │   │   ├── processing-state.tsx   # Tampilan progress bar saat proses
 │   │   ├── result-state.tsx       # Tampilan unduh hasil & reset
+│   │   ├── target-size-input.tsx  # Kontrol input & preset target KB/MB reusable
 │   │   └── pdf-thumbnail.tsx      # Lazy-rendered thumbnail halaman via pdfjs-dist
-│   └── tools/                     # Komponen client khusus per alat
+│   └── tools/                     # Komponen client khusus per alat PDF & Foto
 │       ├── merge-pdf-tool.tsx
 │       ├── split-pdf-tool.tsx
 │       ├── compress-pdf-tool.tsx
@@ -45,21 +51,44 @@ src/
 │       ├── pdf-to-image-tool.tsx
 │       ├── image-to-pdf-tool.tsx
 │       ├── rotate-pdf-tool.tsx
-│       └── organize-pdf-tool.tsx
+│       ├── organize-pdf-tool.tsx
+│       ├── compress-photo-tool.tsx
+│       ├── resize-photo-tool.tsx
+│       ├── crop-photo-tool.tsx
+│       ├── crop-size-controls.tsx
+│       ├── cropper-canvas-inner.tsx
+│       ├── convert-photo-tool.tsx
+│       └── heic-to-jpg-tool.tsx
 ├── lib/
-│   ├── tools-config.ts            # Metadata 10 alat (slug, nama, deskripsi, ikon)
-│   ├── file-utils.ts              # Format bytes, validasi MIME, trigger download, ZIP helper
+│   ├── tools-config.ts            # Metadata 10 Alat PDF + 5 Alat Foto
+│   ├── file-utils.ts              # Format bytes, validasi MIME, trigger download, revoke URL
 │   ├── pdf/
 │   │   ├── pdfjs-worker.ts        # Setup worker pdfjs-dist yang aman untuk Next.js/Turbopack
 │   │   ├── merge.ts
 │   │   ├── split.ts
 │   │   ├── compress.ts
+│   │   ├── target-size.ts         # Mesin pencarian target ukuran PDF (DPI + binary search)
+│   │   ├── target-size.test.ts    # Unit test Vitest mesin target ukuran
 │   │   ├── rotate.ts
 │   │   ├── organize.ts
 │   │   ├── image-to-pdf.ts
 │   │   ├── pdf-to-image.ts
+│   │   ├── pdf-to-word.ts
 │   │   ├── edit.ts
 │   │   └── conversion-adapter.ts  # Interface & implementasi PDF <-> Word
+│   └── image/                     # Utilitas pemrosesan foto 100% client-side
+│       ├── image-io.ts            # Decode EXIF, encode JPG/PNG/WebP, cleanup ImageBitmap
+│       ├── dpi-metadata.ts        # Penulisan DPI ke header JPG (JFIF) & PNG (pHYs)
+│       ├── dpi-metadata.test.ts   # Unit test metadata DPI JPG/PNG
+│       ├── compress-photo.ts
+│       ├── resize-photo.ts
+│       ├── resize-photo.test.ts   # Unit test perhitungan dimensi resize
+│       ├── crop-math.ts           # Fungsi murni konversi px/cm/mm & kalkulasi crop rotasi/flip
+│       ├── crop-math.test.ts      # Unit test fungsi murni Potong Foto
+│       ├── crop-photo.ts
+│       ├── convert-photo.ts
+│       ├── heic-to-jpg.ts
+│       └── heic.worker.ts         # Web Worker dekode HEIC/HEIF ke RGBA
 │   └── utils.ts                   # cn() helper dari shadcn/ui
 ```
 
@@ -187,13 +216,37 @@ Instal dependensi: `npm install docx mammoth jspdf html2canvas` (dengan renderin
    ```bash
    npm run lint
    npx tsc --noEmit
+   npm test
    npm run build
    ```
 
 ---
 
+### Phase 6: Target Ukuran PDF & Section Alat Foto
+**Tujuan**: Menambahkan mode Target Ukuran PDF pada Kompres & Gabungkan PDF, membangun section Alat Foto terpisah dengan navigasi `PDF | Foto`, serta mengimplementasikan 5 alat foto client-side beserta unit test.
+
+Instal dependensi baru seperlunya:
+- Dev/Test: `vitest` (`npm test` -> `vitest run`).
+- Alat Foto: `react-easy-crop` (untuk `/potong-foto`) dan library dekoder HEIC berbasis Web Worker (untuk `/heic-ke-jpg`).
+
+1. **Tahap 2 — Mesin Kompresi Target Ukuran + Unit Test (`src/lib/pdf/target-size.ts`)**:
+   - Implementasikan mesin generik target ukuran (`1 KB = 1024 byte`): cek asli `<= target` -> coba optimasi struktural non-raster -> rasterisasi DPI `[150, 120, 96, 72]` dengan binary search JPEG `0.35–0.85` memilih kualitas tertinggi yang memenuhi target; kembalikan hasil terkecil bila tidak tercapai, deteksi `isRasterized`, serta dukungan penuh `AbortSignal`.
+   - Siapkan unit test `Vitest` untuk seluruh cabang logika mesin target ukuran.
+2. **Tahap 3 — Integrasi ke Kompres PDF & Gabungkan PDF**:
+   - **Kompres PDF (`/kompres-pdf`)**: Tambah mode *Target Ukuran* (`KB`/`MB`, preset `200 KB, 500 KB, 1 MB, 2 MB`, berlaku per file), progress + tombol batal, status target, dan catatan teks tidak dapat diseleksi lagi bila dirasterisasi.
+   - **Gabungkan PDF (`/gabungkan-pdf`)**: Tambah opsi *Ukuran Keluaran* (`Tanpa Batas` default atau `Maksimal KB/MB`, preset `200 KB, 500 KB, 1 MB, 2 MB, 5 MB`), alur gabung-lalu-kompres memakai mesin target ukuran, pembatalan, serta ringkasan total ukuran input, ukuran akhir, dan status target.
+3. **Tahap 4 — Section Alat Foto & Navigasi Header**:
+   - Perbarui `tools-config.ts`, `seo.ts`, `sitemap.ts`, `manifest.ts`, `Navbar` (navigasi `PDF | Foto` & dropdown terkelompok), serta `src/app/page.tsx` dengan section **Alat PDF** (10 alat) dan **Alat Foto** (5 alat) yang terpisah rapi.
+4. **Tahap 5 — Lima Alat Foto (Satu per Satu)**:
+   - Implementasikan helper bersama `src/lib/image/` (EXIF orientation via `createImageBitmap`, metadata DPI JFIF/pHYs, cleanup `ImageBitmap` & Object URL, ZIP multi-file).
+   - Bangun `/kompres-foto`, `/ubah-ukuran-foto`, `/potong-foto` (termasuk `react-easy-crop`, keyboard `1px`/`10px` & `+/-`, peringatan blur non-blokir, maksimal KB tanpa ubah dimensi, unit test `crop-math.ts` & `dpi-metadata.ts`), `/konversi-foto`, dan `/heic-ke-jpg` (Web Worker + tahan gagal per file).
+5. **Tahap 6 — Verifikasi Akhir**:
+   - Jalankan `npm run lint`, `npx tsc --noEmit`, `npm test`, dan `npm run build`, serta uji seluruh kriteria penerimaan di PRD Section 6.
+
+---
+
 ## 3. Aturan Kerja untuk AI Agent
 
-- **Jangan membuat fitur mock/palsu**: Semua 10 alat harus benar-benar memproses file nyata dan menghasilkan file unduhan yang valid.
-- **Bahasa Antarmuka**: 100% Bahasa Indonesia yang natural, ringkas, dan profesional (contoh: gunakan *"Gabungkan PDF"*, *"Unduh"*, *"Pilih File"*, bukan terjemahan kaku).
-- **Kebersihan Kode**: Hindari `any` di TypeScript; pisahkan logika pemrosesan file di `src/lib/pdf/` dari komponen UI di `src/components/tools/`.
+- **Jangan membuat fitur mock/palsu**: Semua 15 alat (10 PDF + 5 Foto) harus benar-benar memproses file nyata dan menghasilkan file unduhan yang valid.
+- **Bahasa Antarmuka**: 100% Bahasa Indonesia yang natural, ringkas, dan profesional (contoh: gunakan *"Gabungkan PDF"*, *"Potong Foto"*, *"Unduh"*, *"Pilih File"*, bukan terjemahan kaku).
+- **Kebersihan Kode & Memori**: Hindari `any` di TypeScript; pisahkan logika pemrosesan file di `src/lib/pdf/` dan `src/lib/image/` dari komponen UI di `src/components/tools/`; pastikan `URL.revokeObjectURL()` dan `ImageBitmap.close()` selalu dipanggil.

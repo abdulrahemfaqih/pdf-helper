@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "PDFAlat — Alat PDF Cepat Tanpa Login",
+    name: "PDFAlat — Alat PDF & Foto Cepat Tanpa Login",
     short_name: "PDFAlat",
     description:
-      "10 utilitas PDF gratis tanpa login. Gabung, pisah, kompres, konversi Word/foto, edit, putar, dan atur PDF langsung di browser.",
+      "15 utilitas PDF dan Foto gratis tanpa login. Semua pemrosesan berjalan aman langsung di browser.",
     start_url: "/",
     scope: "/",
     display: "standalone",

@@ -24,9 +24,14 @@ import { toast } from "sonner";
 import { FileDropzone } from "@/components/shared/file-dropzone";
 import { PdfThumbnail } from "@/components/shared/pdf-thumbnail";
 import { ProcessingState } from "@/components/shared/processing-state";
-import { ResultState } from "@/components/shared/result-state";
+import { ResultState, type ResultNotice } from "@/components/shared/result-state";
+import {
+  TargetSizeInput,
+  type TargetSizePreset,
+} from "@/components/shared/target-size-input";
 import { ToolWorkspace } from "@/components/shared/tool-workspace";
 import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   formatBytes,
   getReadablePdfError,
@@ -35,8 +40,13 @@ import {
   triggerBlobDownload,
   validateSelectedFiles,
 } from "@/lib/file-utils";
-import { mergePdfFiles } from "@/lib/pdf/merge";
+import { type MergePdfResult, mergePdfFiles } from "@/lib/pdf/merge";
 import { disposePdfDocument, loadPdfJsDocument } from "@/lib/pdf/pdfjs-worker";
+import {
+  type TargetSizeUnit,
+  isCompressionAbortedError,
+  parseTargetSizeInput,
+} from "@/lib/pdf/target-size";
 import { getToolBySlug } from "@/lib/tools-config";
 
 interface PdfQueueItem {
@@ -45,6 +55,16 @@ interface PdfQueueItem {
   pdfDoc: PDFDocumentProxy;
   pageCount: number;
 }
+
+type OutputSizeMode = "unlimited" | "limited";
+
+const MERGE_TARGET_PRESETS: TargetSizePreset[] = [
+  { label: "200 KB", value: "200", unit: "KB" },
+  { label: "500 KB", value: "500", unit: "KB" },
+  { label: "1 MB", value: "1", unit: "MB" },
+  { label: "2 MB", value: "2", unit: "MB" },
+  { label: "5 MB", value: "5", unit: "MB" },
+];
 
 function SortablePdfCard({
   item,
@@ -121,17 +141,22 @@ function SortablePdfCard({
 export function MergePdfTool() {
   const tool = getToolBySlug("gabungkan-pdf");
   const addMoreInputRef = React.useRef<HTMLInputElement>(null);
+  const abortControllerRef = React.useRef<AbortController | null>(null);
 
   const [items, setItems] = React.useState<PdfQueueItem[]>([]);
+  const [outputMode, setOutputMode] =
+    React.useState<OutputSizeMode>("unlimited");
+  const [targetValue, setTargetValue] = React.useState("1");
+  const [targetUnit, setTargetUnit] = React.useState<TargetSizeUnit>("MB");
+
   const [stage, setStage] = React.useState<
     "upload" | "workspace" | "processing" | "result"
   >("upload");
   const [progress, setProgress] = React.useState(0);
   const [statusText, setStatusText] = React.useState("Memproses...");
-  const [resultData, setResultData] = React.useState<{
-    blob: Blob;
-    filename: string;
-  } | null>(null);
+  const [resultData, setResultData] = React.useState<MergePdfResult | null>(
+    null
+  );
 
   const itemsRef = React.useRef<PdfQueueItem[]>([]);
   React.useEffect(() => {
@@ -140,6 +165,7 @@ export function MergePdfTool() {
 
   React.useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
       for (const item of itemsRef.current) {
         void disposePdfDocument(item.pdfDoc);
       }
@@ -196,6 +222,7 @@ export function MergePdfTool() {
   };
 
   const handleReset = () => {
+    abortControllerRef.current?.abort();
     for (const item of items) {
       void disposePdfDocument(item.pdfDoc);
     }
@@ -216,32 +243,55 @@ export function MergePdfTool() {
     });
   };
 
+  const targetValidation = parseTargetSizeInput(targetValue, targetUnit);
+
   const handleMerge = async () => {
     if (items.length < 2) {
       toast.error("Tambahkan minimal 2 file PDF untuk digabungkan.");
       return;
     }
 
+    if (
+      outputMode === "limited" &&
+      (!targetValidation.valid || !targetValidation.targetBytes)
+    ) {
+      toast.error(targetValidation.error ?? "Batas ukuran tidak valid.");
+      return;
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setStage("processing");
     setProgress(5);
     setStatusText("Memulai penggabungan PDF...");
 
     try {
-      const bytes = await mergePdfFiles(
+      const result = await mergePdfFiles(
         items.map((item) => item.file),
+        {
+          maxTargetBytes:
+            outputMode === "limited"
+              ? (targetValidation.targetBytes ?? undefined)
+              : undefined,
+        },
         (pct, status) => {
           setProgress(pct);
           setStatusText(status);
-        }
+        },
+        controller.signal
       );
-      const blob = new Blob([new Uint8Array(bytes)], {
-        type: "application/pdf",
-      });
-      setResultData({ blob, filename: "gabungan.pdf" });
+      setResultData(result);
       setStage("result");
     } catch (error) {
-      toast.error(getReadablePdfError(error));
+      if (controller.signal.aborted || isCompressionAbortedError(error)) {
+        toast.info("Penggabungan PDF dibatalkan.");
+      } else {
+        toast.error(getReadablePdfError(error));
+      }
       setStage("workspace");
+    } finally {
+      abortControllerRef.current = null;
     }
   };
 
@@ -259,15 +309,64 @@ export function MergePdfTool() {
   }
 
   if (stage === "processing") {
-    return <ProcessingState statusText={statusText} progress={progress} />;
+    return (
+      <ProcessingState
+        statusText={statusText}
+        progress={progress}
+        onCancel={() => {
+          abortControllerRef.current?.abort();
+        }}
+      />
+    );
   }
 
   if (stage === "result" && resultData) {
+    const notices: ResultNotice[] = [];
+    let targetStatusNote: string;
+    let statusTone: "neutral" | "success" | "warning" = "neutral";
+
+    if (resultData.targetBytes === null) {
+      targetStatusNote = "Tanpa batas ukuran (tanpa kompresi tambahan).";
+    } else if (resultData.alreadyUnderTarget) {
+      targetStatusNote = `Target ${formatBytes(resultData.targetBytes)} terpenuhi langsung tanpa kompresi.`;
+      statusTone = "success";
+    } else if (resultData.reachedTarget) {
+      const detail = resultData.isRasterized
+        ? ` (${resultData.selectedDpi ?? 150} DPI, kualitas ${Math.round((resultData.selectedQuality ?? 0.5) * 100)}%)`
+        : " (optimasi tanpa rasterisasi)";
+      targetStatusNote = `Target ${formatBytes(resultData.targetBytes)} tercapai${detail}.`;
+      statusTone = "success";
+    } else {
+      targetStatusNote = `Target ${formatBytes(resultData.targetBytes)} belum tercapai — hasil terkecil diberikan.`;
+      statusTone = "warning";
+      notices.push({
+        tone: "warning",
+        text: `Ukuran gabungan akhir (${formatBytes(resultData.finalBytes)}) masih melebihi batas ${formatBytes(resultData.targetBytes)}. Hasil terkecil tetap disediakan.`,
+      });
+    }
+
+    if (resultData.isRasterized) {
+      notices.push({
+        tone: "info",
+        text: "Sebagian atau seluruh halaman dirasterisasi menjadi gambar untuk memenuhi batas ukuran, sehingga teks di dalam PDF hasil tidak bisa diseleksi lagi.",
+      });
+    }
+
     return (
       <ResultState
         filename={resultData.filename}
-        fileSizeBytes={resultData.blob.size}
-        summaryText={`${items.length} file PDF berhasil digabungkan.`}
+        fileSizeBytes={resultData.finalBytes}
+        summaryText={`${items.length} file PDF digabungkan. Total input: ${formatBytes(resultData.totalInputBytes)} → Ukuran akhir: ${formatBytes(resultData.finalBytes)}.`}
+        notices={notices}
+        metrics={[
+          {
+            name: `Total ${items.length} File Input → Hasil Akhir`,
+            beforeBytes: resultData.totalInputBytes,
+            afterBytes: resultData.finalBytes,
+            note: targetStatusNote,
+            statusTone,
+          },
+        ]}
         onDownload={() =>
           triggerBlobDownload(resultData.blob, resultData.filename)
         }
@@ -278,6 +377,8 @@ export function MergePdfTool() {
 
   const totalPages = items.reduce((sum, item) => sum + item.pageCount, 0);
   const totalSize = getTotalBytes(items.map((item) => item.file));
+  const isTargetInvalid =
+    outputMode === "limited" && !targetValidation.valid;
 
   return (
     <ToolWorkspace
@@ -336,11 +437,12 @@ export function MergePdfTool() {
         </>
       }
       sidebarContent={
-        <div className="space-y-3 text-sm">
+        <div className="space-y-4 text-sm">
           <p className="text-xs leading-relaxed text-muted-foreground">
             Seret kartu dokumen untuk mengatur urutan penggabungan dari kiri ke
             kanan.
           </p>
+
           <div className="space-y-1.5 rounded-lg border border-border bg-background p-3 text-xs">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Jumlah file</span>
@@ -361,6 +463,57 @@ export function MergePdfTool() {
               </span>
             </div>
           </div>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-foreground">
+              Ukuran Keluaran
+            </span>
+            <RadioGroup
+              value={outputMode}
+              onValueChange={(val) =>
+                setOutputMode(String(val) as OutputSizeMode)
+              }
+            >
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background p-2.5 hover:border-primary/50">
+                <RadioGroupItem value="unlimited" className="mt-0.5" />
+                <div className="space-y-0.5">
+                  <span className="block text-xs font-medium text-foreground">
+                    Tanpa Batas
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Gabungkan dokumen tanpa kompresi tambahan.
+                  </span>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background p-2.5 hover:border-primary/50">
+                <RadioGroupItem value="limited" className="mt-0.5" />
+                <div className="space-y-0.5">
+                  <span className="block text-xs font-medium text-foreground">
+                    Maksimal KB / MB
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    Kompres otomatis bila hasil gabungan melebihi batas.
+                  </span>
+                </div>
+              </label>
+            </RadioGroup>
+
+            {outputMode === "limited" ? (
+              <TargetSizeInput
+                label="Ukuran Maksimal Hasil"
+                value={targetValue}
+                unit={targetUnit}
+                presets={MERGE_TARGET_PRESETS}
+                helperText="Dokumen digabung dulu, lalu dikompres bila ukurannya melebihi batas (1 KB = 1024 byte)."
+                onChange={(nextVal, nextUnit) => {
+                  setTargetValue(nextVal);
+                  setTargetUnit(nextUnit);
+                }}
+              />
+            ) : null}
+          </div>
+
           {items.length < 2 ? (
             <p className="text-xs text-destructive">
               Tambahkan minimal 1 file PDF lagi untuk mulai menggabungkan.
@@ -373,7 +526,7 @@ export function MergePdfTool() {
           type="button"
           size="lg"
           className="w-full"
-          disabled={items.length < 2}
+          disabled={items.length < 2 || isTargetInvalid}
           onClick={() => void handleMerge()}
         >
           Gabungkan PDF

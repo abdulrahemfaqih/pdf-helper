@@ -15,3 +15,13 @@ Follow Conventional Commits in **Indonesian (Bahasa Indonesia)** as defined in `
 - Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`.
 - Keep `<!-- BEGIN:nextjs-agent-rules --> ... <!-- END:nextjs-agent-rules -->` intact.
 
+## Project Rules & Architecture
+
+- This app runs **100% client-side in the browser** across **15 tools** (10 PDF tools + 5 Photo tools). Never add server uploads, login walls, or tracking.
+- Always follow `docs/PRD.md`, `docs/DESIGN_SYSTEM.md`, and `docs/DEVELOPMENT_PLAN.md`:
+  - Dynamically import heavy client libraries (`pdf-lib`, `pdfjs-dist`, `jszip`, `docx`, `mammoth`, `jspdf`, `html2canvas`, `react-easy-crop`, HEIC decoders) only inside tool routes/workers.
+  - Always clean up `URL.revokeObjectURL()` and `ImageBitmap.close()` after processing or unmount.
+  - Respect EXIF orientation (`imageOrientation: "from-image"`) on image operations, keep TypeScript `strict` (no `any`), and keep all UI text in natural Bahasa Indonesia.
+- Verify changes with `npm run lint`, `npx tsc --noEmit`, `npm test`, and `npm run build`.
+
+
